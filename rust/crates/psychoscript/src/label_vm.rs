@@ -1219,6 +1219,29 @@ impl Vm {
         Ok(())
     }
 
+    /// An object literal spread a labeled value into the object on top (`{ ...v }`): what it makes is made of the
+    /// value, so it carries its labels, as `Object.keys` labels the array it makes. The object is the literal's only, so
+    /// the rest of the literal defines on it through its labels (`literal_target`).
+    #[cold]
+    #[inline(never)]
+    pub(crate) fn label_literal(&mut self, src: &Value) {
+        let set = self.set_of(src);
+        let v = self.relabel(self.top(), set);
+        if let Some(top) = self.stack.last_mut() {
+            *top = Slot::pack(v);
+        }
+    }
+
+    /// The object of a literal a labeled spread labeled (`label_literal`), on top.
+    #[cold]
+    #[inline(never)]
+    pub(crate) fn literal_target(&self) -> Option<Id> {
+        match self.top() {
+            Value::Lbl(id) => self.lbl(id).0.as_obj(),
+            _ => None,
+        }
+    }
+
     /// Calling a labeled function: the hook decides (`DecisionKind::Callee`), then its value is called.
     #[cold]
     #[inline(never)]

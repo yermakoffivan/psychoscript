@@ -1395,8 +1395,16 @@ fn finish_op(
         }
         code::DEFINE_ELEM => {
             let (k, val) = (v.as_num() as u32, fr.get(vm, B));
-            if let Some(id) = vm.stack[fr.base() - 3].obj() {
+            let target = vm.stack[fr.base() - 3];
+            if let Some(id) = target.obj() {
                 vm.define(id, k, val);
+            } else {
+                // A literal a labeled spread labeled (`Vm::label_literal`).
+                if_labels! {
+                    if let Value::Obj(id) = vm.see_through(target.get()) {
+                        vm.define(id, k, val);
+                    }
+                }
             }
             Ok(Step::DoneEmpty)
         }
