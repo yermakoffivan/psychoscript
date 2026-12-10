@@ -5804,6 +5804,11 @@ impl Vm {
                         if let Value::Obj(id) = self.top() {
                             self.define_accessor_half(id, a, setter, f, true);
                         }
+                        // A literal a labeled spread labeled (`label_vm.rs`).
+                        #[cfg(feature = "labels")]
+                        if let Some(id) = self.literal_target() {
+                            self.define_accessor_half(id, a, setter, f, true);
+                        }
                     }
                     Op::DefineAccessorElem(setter) => {
                         let f = self.pop();
@@ -5821,6 +5826,11 @@ impl Vm {
                             self.heap[fid as usize].props.insert(nk, nv, 0);
                         }
                         if let Value::Obj(id) = self.top() {
+                            self.define_accessor_half(id, a, setter, f, true);
+                        }
+                        // A literal a labeled spread labeled (`label_vm.rs`).
+                        #[cfg(feature = "labels")]
+                        if let Some(id) = self.literal_target() {
                             self.define_accessor_half(id, a, setter, f, true);
                         }
                     }
@@ -5873,6 +5883,10 @@ impl Vm {
                             self.stack[n - 1].get(),
                             self.stack[n - 1 - depth as usize].get(),
                         );
+                        // A literal a labeled spread labeled is the method's home object itself.
+                        if_labels! {
+                            let home = self.see_through(home);
+                        }
                         if let Value::Obj(fid) = f
                             && let Kind::Closure(c) = &mut self.heap[fid as usize].kind
                         {
@@ -5890,6 +5904,11 @@ impl Vm {
                         if let Value::Obj(id) = self.top() {
                             self.define(id, a, v);
                         }
+                        // A literal a labeled spread labeled (`label_vm.rs`).
+                        #[cfg(feature = "labels")]
+                        if let Some(id) = self.literal_target() {
+                            self.define(id, a, v);
+                        }
                     }
                     Op::DefineElem => {
                         let v = self.pop();
@@ -5899,6 +5918,11 @@ impl Vm {
                         }
                         let a = tri!(self.key_of(&k));
                         if let Value::Obj(id) = self.top() {
+                            self.define(id, a, v);
+                        }
+                        // A literal a labeled spread labeled (`label_vm.rs`).
+                        #[cfg(feature = "labels")]
+                        if let Some(id) = self.literal_target() {
                             self.define(id, a, v);
                         }
                     }
@@ -5967,11 +5991,24 @@ impl Vm {
                     Op::ObjectSpread => {
                         self.frames[fi].pc = pc;
                         let src = self.pop();
+                        // A literal a labeled spread labeled before (`label_vm.rs`).
+                        #[cfg(feature = "labels")]
+                        if self.top().is_lbl() {
+                            if tri!(self.spread_into_literal(&src)) {
+                                continue 'outer;
+                            }
+                            continue;
+                        }
                         if let Value::Obj(id) = self.top() {
                             tri!(self.spread_props(id, &src));
                             // Its getters are called from a frame, which leaves the object where it is.
                             if std::mem::take(&mut self.entered) {
                                 continue 'outer;
+                            }
+                            if_labels! {
+                                if src.is_lbl() {
+                                    self.label_literal(&src);
+                                }
                             }
                         }
                     }
@@ -5993,7 +6030,12 @@ impl Vm {
                         if std::mem::take(&mut self.entered) {
                             continue 'outer;
                         }
-                        self.push(Value::Obj(id));
+                        let rest = Value::Obj(id);
+                        // The rest of a labeled value is made of it: it carries its labels.
+                        if_labels! {
+                            let rest = self.relabel(rest, self.set_of(&src));
+                        }
+                        self.push(rest);
                     }
                     Op::ToKey => {
                         let k = self.top();

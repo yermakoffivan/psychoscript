@@ -1705,6 +1705,51 @@ impl Vm {
         Ok(())
     }
 
+    /// An object literal spread a labeled value into the object on top (`{ ...v }`): what it makes is made of the
+    /// value, so it carries its labels, as `Object.keys` labels the array it makes. The object is the literal's only, so
+    /// the rest of the literal defines on it through its labels (`literal_target`).
+    #[cold]
+    #[inline(never)]
+    pub(crate) fn label_literal(&mut self, src: &Value) {
+        let set = self.set_of(src);
+        let v = self.relabel(self.top(), set);
+        if let Some(top) = self.stack.last_mut() {
+            *top = Slot::pack(v);
+        }
+    }
+
+    /// The object of a literal a labeled spread labeled (`label_literal`), on top.
+    #[inline(always)]
+    pub(crate) fn literal_target(&self) -> Option<Id> {
+        match self.top() {
+            Value::Lbl(id) => self.literal_object(id),
+            _ => None,
+        }
+    }
+
+    #[cold]
+    #[inline(never)]
+    fn literal_object(&self, id: Id) -> Option<Id> {
+        self.lbl(id).0.as_obj()
+    }
+
+    /// `{ ...v }` into a literal a labeled spread labeled before: `true` when copying calls getters from a frame.
+    #[cold]
+    #[inline(never)]
+    pub(crate) fn spread_into_literal(&mut self, src: &Value) -> Result<bool, Value> {
+        let Some(id) = self.literal_target() else {
+            return Ok(false);
+        };
+        self.spread_props(id, src)?;
+        if std::mem::take(&mut self.entered) {
+            return Ok(true);
+        }
+        if src.is_lbl() {
+            self.label_literal(src);
+        }
+        Ok(false)
+    }
+
     /// Calling a labeled function: the hook decides (`DecisionKind::Callee`), then its value is called.
     #[cold]
     #[inline(never)]
