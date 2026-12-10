@@ -5803,12 +5803,11 @@ impl Vm {
                         let f = self.pop();
                         if let Value::Obj(id) = self.top() {
                             self.define_accessor_half(id, a, setter, f, true);
-                        } else {
-                            if_labels! {
-                                if let Some(id) = self.literal_target() {
-                                    self.define_accessor_half(id, a, setter, f, true);
-                                }
-                            }
+                        }
+                        // A literal a labeled spread labeled (`label_vm.rs`).
+                        #[cfg(feature = "labels")]
+                        if let Some(id) = self.literal_target() {
+                            self.define_accessor_half(id, a, setter, f, true);
                         }
                     }
                     Op::DefineAccessorElem(setter) => {
@@ -5828,12 +5827,11 @@ impl Vm {
                         }
                         if let Value::Obj(id) = self.top() {
                             self.define_accessor_half(id, a, setter, f, true);
-                        } else {
-                            if_labels! {
-                                if let Some(id) = self.literal_target() {
-                                    self.define_accessor_half(id, a, setter, f, true);
-                                }
-                            }
+                        }
+                        // A literal a labeled spread labeled (`label_vm.rs`).
+                        #[cfg(feature = "labels")]
+                        if let Some(id) = self.literal_target() {
+                            self.define_accessor_half(id, a, setter, f, true);
                         }
                     }
                     Op::NameByKey(mode) => tri!(self.name_by_key(mode)),
@@ -5905,12 +5903,11 @@ impl Vm {
                         let v = self.pop();
                         if let Value::Obj(id) = self.top() {
                             self.define(id, a, v);
-                        } else {
-                            if_labels! {
-                                if let Some(id) = self.literal_target() {
-                                    self.define(id, a, v);
-                                }
-                            }
+                        }
+                        // A literal a labeled spread labeled (`label_vm.rs`).
+                        #[cfg(feature = "labels")]
+                        if let Some(id) = self.literal_target() {
+                            self.define(id, a, v);
                         }
                     }
                     Op::DefineElem => {
@@ -5922,12 +5919,11 @@ impl Vm {
                         let a = tri!(self.key_of(&k));
                         if let Value::Obj(id) = self.top() {
                             self.define(id, a, v);
-                        } else {
-                            if_labels! {
-                                if let Some(id) = self.literal_target() {
-                                    self.define(id, a, v);
-                                }
-                            }
+                        }
+                        // A literal a labeled spread labeled (`label_vm.rs`).
+                        #[cfg(feature = "labels")]
+                        if let Some(id) = self.literal_target() {
+                            self.define(id, a, v);
                         }
                     }
                     Op::NewObject(n) => {
@@ -5995,6 +5991,14 @@ impl Vm {
                     Op::ObjectSpread => {
                         self.frames[fi].pc = pc;
                         let src = self.pop();
+                        // A literal a labeled spread labeled before (`label_vm.rs`).
+                        #[cfg(feature = "labels")]
+                        if self.top().is_lbl() {
+                            if tri!(self.spread_into_literal(&src)) {
+                                continue 'outer;
+                            }
+                            continue;
+                        }
                         if let Value::Obj(id) = self.top() {
                             tri!(self.spread_props(id, &src));
                             // Its getters are called from a frame, which leaves the object where it is.
@@ -6004,18 +6008,6 @@ impl Vm {
                             if_labels! {
                                 if src.is_lbl() {
                                     self.label_literal(&src);
-                                }
-                            }
-                        } else {
-                            if_labels! {
-                                if let Some(id) = self.literal_target() {
-                                    tri!(self.spread_props(id, &src));
-                                    if std::mem::take(&mut self.entered) {
-                                        continue 'outer;
-                                    }
-                                    if src.is_lbl() {
-                                        self.label_literal(&src);
-                                    }
                                 }
                             }
                         }

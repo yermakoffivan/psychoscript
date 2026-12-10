@@ -1233,13 +1233,35 @@ impl Vm {
     }
 
     /// The object of a literal a labeled spread labeled (`label_literal`), on top.
-    #[cold]
-    #[inline(never)]
+    #[inline(always)]
     pub(crate) fn literal_target(&self) -> Option<Id> {
         match self.top() {
-            Value::Lbl(id) => self.lbl(id).0.as_obj(),
+            Value::Lbl(id) => self.literal_object(id),
             _ => None,
         }
+    }
+
+    #[cold]
+    #[inline(never)]
+    fn literal_object(&self, id: Id) -> Option<Id> {
+        self.lbl(id).0.as_obj()
+    }
+
+    /// `{ ...v }` into a literal a labeled spread labeled before: `true` when copying calls getters from a frame.
+    #[cold]
+    #[inline(never)]
+    pub(crate) fn spread_into_literal(&mut self, src: &Value) -> Result<bool, Value> {
+        let Some(id) = self.literal_target() else {
+            return Ok(false);
+        };
+        self.spread_props(id, src)?;
+        if std::mem::take(&mut self.entered) {
+            return Ok(true);
+        }
+        if src.is_lbl() {
+            self.label_literal(src);
+        }
+        Ok(false)
     }
 
     /// Calling a labeled function: the hook decides (`DecisionKind::Callee`), then its value is called.
